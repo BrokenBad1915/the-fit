@@ -1,0 +1,35 @@
+---
+import '../styles/story.css';
+import { getEntry } from 'astro:content';
+import Contact from '../components/Contact.astro';
+import Strip from '../components/Strip.astro';
+import { SLUGS, STORIES, type Story } from '../lib/stories';
+import Page from './Page.astro';
+
+interface Props {
+  slug: Story;
+  description: string;
+}
+const { slug, description } = Astro.props;
+const entry = await getEntry('entries', slug);
+if (!entry) throw new Error(`No entry for the story "${slug}"`);
+const { title, period, kind } = entry.data;
+---
+
+<Page title={`${title} | Ronit Mehta`} description={description}>
+  <Strip at={slug} />
+  <main class="story">
+    <h1>{title}</h1>
+    <p class="period">
+      {period}{kind === 'failure' && <strong>, a failure</strong>}
+    </p>
+    <slot />
+    <nav class="more" aria-labelledby="more">
+      <h2 id="more">Take something else apart</h2>
+      <ul>
+        {SLUGS.filter((s) => s !== slug).map((s) => <li><a href={`/work/${s}/`}>{STORIES[s]}</a></li>)}
+      </ul>
+    </nav>
+  </main>
+  <Contact />
+</Page>

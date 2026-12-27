@@ -1,0 +1,131 @@
+---
+import Story from '../../layouts/Story.astro';
+
+const reviews = [
+  ['I would watch it again tomorrow.', 'positive'],
+  ['Two hours I won’t get back.', 'negative'],
+  ['The ending made my father cry.', 'positive'],
+  ['Even the dog looked embarrassed.', 'negative'],
+  ['Slow start, wonderful finish.', 'positive'],
+  ['I left before the credits and felt nothing.', 'negative'],
+  ['Best thing I’ve seen this year.', 'positive'],
+  ['The trailer was better.', 'negative'],
+];
+---
+
+<Story
+  slug="perfect"
+  description="How converting labels twice gave a sentiment model 100% accuracy. Press the button twice to do it yourself."
+>
+  <p class="lede">
+    Our network scored 100% on 10,000 film reviews it had never seen. Here is the bug, on eight
+    stand-in reviews. Convert the labels once, then do what we did and convert them again.
+  </p>
+
+  <section class="lab" aria-label="Converting labels to numbers">
+    <p id="finding" class="finding" aria-live="polite"></p>
+    <div class="scroller">
+      <table>
+        <thead><tr><th scope="col">Review</th><th scope="col">Label</th></tr></thead>
+        <tbody>
+          {
+            reviews.map(([text, label]) => (
+              <tr>
+                <th scope="row">{text}</th>
+                <td><code data-label={label}>'{label}'</code></td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="rule"><code>1 if label == 'positive' else 0</code></p>
+    <div class="controls">
+      <button id="convert" type="button">Convert the labels</button>
+      <button id="reset" class="quiet" type="button">Start again</button>
+    </div>
+  </section>
+
+  <h2>Why nothing complained</h2>
+  <p>
+    The second time round, no label equals “positive” any more, because they are all numbers. So
+    every one of them falls through to 0. It isn’t an error, just a different question with the same
+    answer every time.
+  </p>
+  <p>
+    The network then learned to say “negative” to everything, and the test set, damaged in the same
+    way, agreed with it 10,000 times out of 10,000.
+  </p>
+  <h2>What would have caught it</h2>
+  <p>
+    One line before training: count the labels. Half should be positive. And a perfect score is a
+    reason to go looking, not to celebrate.
+  </p>
+</Story>
+
+<script>
+  const need = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
+  const cells = [...document.querySelectorAll<HTMLElement>('[data-label]')];
+  const finding = need<HTMLElement>('#finding');
+  const button = need<HTMLButtonElement>('#convert');
+  let labels: (string | number)[] = [];
+  let passes = 0;
+
+  const messages = [
+    'Half the reviews are positive. A model that always says “negative” would score 50%.',
+    'Now they are numbers, and nothing is lost. Always saying “negative” still scores 50%.',
+    'Every label is 0. A model that always says “negative” now scores 100%.',
+    'Still all 0, still 100%. Converting again changes nothing, so there is nothing to notice.',
+  ];
+
+  function show(): void {
+    cells.forEach((cell, i) => {
+      const value = labels[i]!;
+      cell.textContent = typeof value === 'string' ? `'${value}'` : String(value);
+      cell.classList.toggle('lost', passes > 1 && cell.dataset.label === 'positive');
+    });
+    finding.textContent = messages[Math.min(passes, 3)]!;
+    button.textContent = passes ? 'Convert them again' : 'Convert the labels';
+  }
+
+  function reset(): void {
+    labels = cells.map((cell) => cell.dataset.label!);
+    passes = 0;
+    show();
+  }
+
+  button.addEventListener('click', () => {
+    labels = labels.map((label) => (label === 'positive' ? 1 : 0));
+    passes++;
+    show();
+  });
+  need('#reset').addEventListener('click', reset);
+  reset();
+</script>
+
+<style>
+  .scroller {
+    margin-top: 1.25rem;
+  }
+
+  td {
+    min-width: 8.5rem;
+  }
+
+  td code {
+    font-size: 0.875rem;
+  }
+
+  .lost {
+    padding: 0.15em 0.45em;
+    margin-left: -0.45em;
+    color: #ffd9d6;
+    background: rgb(194 74 74 / 0.35);
+    border-radius: 3px;
+  }
+
+  .rule {
+    margin: 1.5rem 0 1rem;
+    color: var(--dim);
+  }
+</style>

@@ -1,0 +1,27 @@
+---
+/** The home page's curve, folded into a header. It leads back to the point you came from. */
+import { getCollection } from 'astro:content';
+import { X0, X1 } from '../lib/domain';
+import { toYear } from '../lib/gp';
+import Curve from './Curve.astro';
+
+interface Props {
+  at?: string;
+}
+const { at } = Astro.props;
+const entries = await getCollection('entries');
+const observations = entries.map((e) => ({
+  x: toYear(e.data.date),
+  y: e.data.confidence,
+  failure: e.data.kind === 'failure',
+  here: e.id === at,
+}));
+---
+
+<header>
+  <a class="strip" href={at ? `/#${at}` : '/'}>
+    <Curve observations={observations} from={X0} to={X1} />
+    <span class="strip-name">Ronit Mehta</span>
+    <span class="unseen">, back to the timeline</span>
+  </a>
+</header>

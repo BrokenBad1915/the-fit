@@ -1,0 +1,494 @@
+:root {
+  --ink: #0b0c0e;
+  --bone: #dad4c7;
+  --dim: #98938a;
+  --line: #2a2b2d;
+  --fit: #d18a26;
+  --miss: #c24a4a;
+  --text: 'Piazzolla Variable', Georgia, serif;
+  --mono: 'Martian Mono Variable', ui-monospace, Consolas, monospace;
+  --edge: clamp(1.25rem, 3vw, 3rem);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  background: var(--ink);
+  color: var(--bone);
+  font: 400 1.125rem/1.5 var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--fit);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fit);
+  outline-offset: 3px;
+}
+
+main {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+
+/* ---------------------------------------------------------------- the plot */
+
+.plot {
+  position: relative;
+  min-height: 62svh;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The plain-lines version: for browsers without WebGL, and pages without JavaScript. */
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.js:not(.no-field) .still {
+  display: none;
+}
+
+.still-band {
+  fill: rgb(218 212 199 / 0.11);
+}
+
+.still-line {
+  fill: none;
+  stroke: var(--fit);
+  stroke-width: 2.5;
+}
+
+:root:not(.js) :is(.plot [data-at], .specks li) {
+  left: var(--x);
+}
+
+:root:not(.js) .specks li {
+  top: var(--y);
+}
+
+:root:not(.js) :is(.gap, .meter-value, #everything, #verdict, .meter-name:not(.plain-link)) {
+  display: none;
+}
+
+.home {
+  position: absolute;
+  z-index: 3;
+  top: 1rem;
+  left: var(--edge);
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.3s;
+}
+
+[data-open='start'] .home {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.y-name,
+.y-tick,
+.year,
+.today b,
+.crosshair output {
+  font: 400 0.6875rem/1.4 var(--mono);
+  color: var(--dim);
+}
+
+.y-name {
+  position: absolute;
+  top: 1.2rem;
+  right: var(--edge);
+}
+
+.y-tick {
+  position: absolute;
+  left: 0.5rem;
+  translate: 0 -50%;
+}
+
+[data-at] {
+  position: absolute;
+  left: 0;
+}
+
+.year {
+  bottom: 0.5rem;
+  padding-left: 0.4rem;
+  border-left: 1px solid var(--line);
+}
+
+.today {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+
+.today b {
+  position: absolute;
+  bottom: 1.8rem;
+  left: 0.4rem;
+  color: var(--bone);
+}
+
+.gap {
+  bottom: 1.9rem;
+  padding-top: 0.35rem;
+  border: solid var(--dim);
+  border-width: 1px 1px 0;
+  border-image: linear-gradient(var(--dim), transparent) 1;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--dim);
+}
+
+/* -------------------------------------------------------------- the specks */
+
+.specks {
+  list-style: none;
+  padding: 0;
+}
+
+.specks li {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+}
+
+.specks a {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  margin: -16px;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  border-radius: 50%;
+}
+
+.specks i {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  background: var(--fit);
+  opacity: 0;
+  transform-origin: top;
+}
+
+.specks .known i {
+  opacity: 0.55;
+}
+
+.specks .known[data-kind='failure'] i {
+  background: var(--miss);
+  opacity: 0.8;
+}
+
+.specks a::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 2px rgb(255 255 255 / 0.45);
+  transition:
+    scale 0.2s,
+    background-color 0.4s;
+}
+
+.specks .near a::before {
+  scale: 1.6;
+}
+
+.specks .known a::before {
+  width: 10px;
+  height: 10px;
+  background: var(--fit);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.specks .known[data-kind='failure'] a::before {
+  background: var(--miss);
+  border-radius: 0;
+  rotate: 45deg;
+}
+
+.specks [aria-current]::before {
+  scale: 1.5;
+}
+
+.specks span {
+  position: absolute;
+  padding: 0 0.3em;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  background: rgb(11 12 14 / 0.72);
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  left: calc(50% + 11px);
+}
+
+.specks [data-side='left'] span {
+  left: auto;
+  right: calc(50% + 11px);
+}
+
+.specks [data-side='top'] span {
+  left: 50%;
+  bottom: calc(50% + 11px);
+  translate: -50% 0;
+}
+
+.specks [data-side='bottom'] span {
+  left: 50%;
+  top: calc(50% + 11px);
+  translate: -50% 0;
+}
+
+.specks .known span,
+.specks .near span,
+.specks a:focus-visible span {
+  opacity: 1;
+}
+
+.specks .known[data-side='none']:not(.near) span {
+  opacity: 0;
+}
+
+.specks .near,
+.specks li:has([aria-current]) {
+  z-index: 2;
+}
+
+.specks [aria-current] span {
+  font-weight: 650;
+}
+
+/* ---------------------------------------------------------- past today */
+
+.contact {
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1.6rem;
+  pointer-events: none;
+}
+
+.contact a {
+  pointer-events: auto;
+  padding: 0.2em 0.5em;
+  background: rgb(11 12 14 / 0.8);
+  border-radius: 3px;
+  font-size: 1.25rem;
+}
+
+.contact a:hover {
+  color: var(--fit);
+}
+
+.crosshair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid rgb(218 212 199 / 0.22);
+  pointer-events: none;
+}
+
+.crosshair output {
+  position: absolute;
+  top: 3.2rem;
+  left: 0.5rem;
+  padding: 0.15em 0.4em;
+  white-space: pre;
+  color: var(--bone);
+  background: rgb(11 12 14 / 0.8);
+}
+
+.crosshair.flip output {
+  left: auto;
+  right: 0.5rem;
+}
+
+/* -------------------------------------------------------------- the reading */
+
+.lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 2rem clamp(2rem, 5vw, 5rem);
+  padding: 1.75rem var(--edge) 2rem;
+  border-top: 1px solid var(--line);
+}
+
+.reader {
+  min-height: 14.5rem;
+}
+
+article {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 1rem clamp(2rem, 4vw, 4rem);
+  align-items: start;
+}
+
+article + article {
+  margin-top: 4rem;
+}
+
+.js article {
+  margin-top: 0;
+  /* A link to an entry should land on the chart, with the entry below it. */
+  scroll-margin-top: 100vh;
+}
+
+.js article[hidden] {
+  display: none;
+}
+
+h1,
+h2 {
+  font-weight: 640;
+  font-size: clamp(1.9rem, 3.1vw, 3rem);
+  line-height: 1.04;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.6rem, 6vw, 5.5rem);
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+.body {
+  max-width: 34rem;
+}
+
+.body > * + * {
+  margin-top: 0.7em;
+}
+
+.period {
+  color: var(--dim);
+}
+
+.period strong {
+  font-weight: 500;
+  color: #e08a85;
+}
+
+.surprise {
+  font: 400 0.75rem/1.6 var(--mono);
+  color: var(--dim);
+}
+
+.surprise:empty {
+  display: none;
+}
+
+.try {
+  font-weight: 600;
+}
+
+.meter-name {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--dim);
+}
+
+.meter-value {
+  margin: 0.15rem 0 0.35rem;
+  font: 300 2.4rem/1.1 var(--mono);
+  letter-spacing: -0.05em;
+}
+
+button {
+  margin-top: 1rem;
+  padding: 0.5em 1em;
+  font: 500 1rem/1.3 var(--text);
+  color: var(--ink);
+  background: var(--bone);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #fff;
+}
+
+.plain-link {
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 1000px) {
+  article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .plot {
+    min-height: 54svh;
+  }
+
+  .gap {
+    display: none;
+  }
+
+  .y-name {
+    top: 2.9rem;
+    left: var(--edge);
+    right: auto;
+  }
+
+  .lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reader {
+    min-height: 0;
+  }
+
+  .contact a {
+    font-size: 1.0625rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

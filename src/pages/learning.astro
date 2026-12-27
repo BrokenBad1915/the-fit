@@ -1,0 +1,95 @@
+---
+import '../styles/story.css';
+import { getCollection, render } from 'astro:content';
+import Contact from '../components/Contact.astro';
+import Curve from '../components/Curve.astro';
+import Strip from '../components/Strip.astro';
+import Page from '../layouts/Page.astro';
+import { toYear } from '../lib/gp';
+
+const FROM = 2026.75;
+const TO = 2028;
+const log = (await getCollection('log')).sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+const notes = await Promise.all(log.map(async (n) => ({ ...n.data, Content: (await render(n)).Content })));
+/** The first two are listed before they have entries. Others appear with their first one. */
+const fields = [...new Set(['Cybersecurity', 'Electronics', ...notes.map((n) => n.field)])];
+const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<Page
+  title="Learning log | Ronit Mehta"
+  description="Ronit Mehta's log of fields entered as a complete beginner, starting with cybersecurity and electronics."
+>
+  <Strip />
+  <main class="story">
+    <h1>Fields I know nothing about, yet</h1>
+    <p class="lede">
+      I like being a beginner. Each time I try something in one of these, I’ll write it down here,
+      including what went wrong, and the curve will move.
+    </p>
+    {
+      fields.map((field) => {
+        const mine = notes.filter((n) => n.field === field);
+        return (
+          <section class="field-log">
+            <h2>{field}</h2>
+            <div class="plot-small">
+              <Curve
+                observations={mine.map((n) => ({ x: toYear(n.date), y: n.confidence }))}
+                from={FROM}
+                to={TO}
+              />
+              <span class="end number">October 2026</span>
+              <span class="end number last">2028</span>
+            </div>
+            {mine.length === 0 && (
+              <p class="small">
+                No entries yet. With nothing to go on, the model’s guess is flat and equally unsure
+                everywhere.
+              </p>
+            )}
+            {mine.map((n) => (
+              <div class="prose note">
+                <h3>{n.title}</h3>
+                <p class="period">{date.format(n.date)}</p>
+                <n.Content />
+              </div>
+            ))}
+          </section>
+        );
+      })
+    }
+  </main>
+  <Contact />
+</Page>
+
+<style>
+  .plot-small {
+    position: relative;
+    height: 9rem;
+    margin: 0.9rem 0 0.6rem;
+    max-width: 60rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .end {
+    position: absolute;
+    bottom: 0.3rem;
+    left: 0;
+    color: var(--dim);
+  }
+
+  .last {
+    left: auto;
+    right: 0;
+  }
+
+  .note {
+    margin-top: 1.75rem;
+  }
+
+  h3 {
+    font-size: 1.25rem;
+    font-weight: 640;
+  }
+</style>

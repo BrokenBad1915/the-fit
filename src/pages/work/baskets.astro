@@ -1,0 +1,225 @@
+---
+import Story from '../../layouts/Story.astro';
+---
+
+<Story
+  slug="baskets"
+  description="An association-rule miner, fed baskets from a random number generator. It finds convincing patterns every time."
+>
+  <p class="lede">
+    Our checkout app suggested fruit the way big shops do, from what people buy together. Only there
+    were no people. A script had filled the baskets at random, and the app found patterns in them
+    anyway.
+  </p>
+
+  <section class="lab" aria-label="Patterns found in random baskets">
+    <p id="finding" class="finding" aria-live="polite"></p>
+    <div class="field-of-pairs" id="pairs" aria-hidden="true">
+      <span class="chance">what chance predicts</span>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <span>bought together less than chance</span>
+      <span>more than chance</span>
+    </div>
+    <div class="controls">
+      <fieldset>
+        <legend>Baskets to fill</legend>
+        <div class="choices">
+          <label><input type="radio" name="count" value="1000" checked /> 1,000</label>
+          <label><input type="radio" name="count" value="10000" /> 10,000</label>
+          <label><input type="radio" name="count" value="100000" /> 100,000</label>
+        </div>
+      </fieldset>
+      <button id="fill" type="button">Fill new baskets</button>
+      <button id="reset" class="quiet" type="button">Show our app’s baskets</button>
+    </div>
+  </section>
+
+  <h2>Reading the dots</h2>
+  <p>
+    Each dot is one pair of fruits. In random baskets every pair should sit on the line. With 1,000
+    baskets they scatter, and the furthest one looks like an insight. Fill them again and a different
+    pair wins. Fill 100,000 and the insights are gone.
+  </p>
+
+  <h2>The app around it</h2>
+  <p>
+    The rest did what it said. Hold your basket up to the camera, and a pretrained DETR model finds
+    the apples, bananas and oranges. The app works out weight and price, with React in front and
+    Flask behind.
+  </p>
+  <p>
+    My teammates and I built all of it together. Made-up baskets were fine for testing that the code
+    ran. They could never say what people buy.
+  </p>
+</Story>
+
+<script>
+  import { FRUIT, mine, randomBaskets } from '../../lib/baskets';
+
+  /** Lift of each pair in the app's own 1,000 baskets, in the order (0,1), (0,2) … (7,8). */
+  const APP = [
+    0.959, 1.058, 0.989, 0.95, 1.012, 0.993, 1.042, 1.082, 0.965, 1.079, 0.969, 1.034, 0.994, 1.03,
+    1.174, 1.028, 0.953, 0.986, 0.906, 1.022, 1.123, 1.161, 0.941, 0.983, 0.979, 1.015, 1.035, 1.092,
+    0.945, 0.915, 1.1, 1.086, 0.951, 0.933, 1.03, 1.082,
+  ];
+  const PAIRS = FRUIT.flatMap((_, a) => FRUIT.slice(a + 1).map((_, i) => [a, a + 1 + i] as const));
+  const LOW = 0.76;
+  const HIGH = 1.24;
+  const SPACE = 17;
+
+  const need = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
+  const field = need<HTMLElement>('#pairs');
+  const finding = need<HTMLElement>('#finding');
+  const dots = PAIRS.map(([a, b]) => {
+    const dot = document.createElement('i');
+    dot.innerHTML = '<span></span>';
+    dot.firstElementChild!.textContent = `${FRUIT[a]} and ${FRUIT[b]}`;
+    field.append(dot);
+    return dot;
+  });
+  let lifts = APP;
+  let source = 'app';
+
+  /** Dots keep their exact position left to right, and stack up where they would overlap. */
+  function place(): void {
+    const width = field.clientWidth;
+    const top = lifts.indexOf(Math.max(...lifts));
+    const placed: { x: number; y: number }[] = [];
+    const order = lifts.map((lift, i) => ({ i, x: ((lift - LOW) / (HIGH - LOW)) * width }));
+    for (const { i, x } of order.sort((p, q) => p.x - q.x)) {
+      let y = 0;
+      for (let step = 0; step < 80; step++) {
+        y = Math.ceil(step / 2) * (SPACE / 2) * (step % 2 ? 1 : -1);
+        if (placed.every((o) => Math.hypot(o.x - x, o.y - y) >= SPACE - 0.5)) break;
+      }
+      placed.push({ x, y });
+      // Near the right edge the label goes above, clear of the dots it would cover.
+      const roof = Math.min(...placed.filter((o) => o.x > x - 170).map((o) => o.y));
+      dots[i]!.style.setProperty('--clear', `${y - roof}px`);
+      dots[i]!.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      dots[i]!.classList.toggle('top', i === top);
+      dots[i]!.classList.toggle('left', x > width * 0.8);
+      dots[i]!.classList.toggle('right', x < width * 0.2);
+    }
+    const [a, b] = PAIRS[top]!;
+    const more = Math.round((lifts[top]! - 1) * 100);
+    const pattern =
+      more < 1
+        ? `The strongest pattern left is ${FRUIT[a]} with ${FRUIT[b]}, at under 1% more than chance.`
+        : `People who buy ${FRUIT[a]} also buy ${FRUIT[b]}, ${more}% more than chance.`;
+    finding.textContent = `${source === 'app' ? 'What our app believed: ' : ''}${source === 'app' ? pattern.charAt(0).toLowerCase() + pattern.slice(1) : pattern}`;
+  }
+
+  function fill(): void {
+    const count = Number(need<HTMLInputElement>('input[name="count"]:checked').value);
+    const rules = mine(randomBaskets(count, Math.random));
+    lifts = PAIRS.map(([a, b]) => rules.find((r) => r.if === a && r.then === b)?.lift ?? 1);
+    source = 'random';
+    place();
+  }
+
+  need('#fill').addEventListener('click', fill);
+  for (const input of document.querySelectorAll('input[name="count"]')) input.addEventListener('change', fill);
+  need('#reset').addEventListener('click', () => {
+    need<HTMLInputElement>('input[name="count"][value="1000"]').checked = true;
+    lifts = APP;
+    source = 'app';
+    place();
+  });
+  new ResizeObserver(place).observe(field);
+</script>
+
+<style is:global>
+  .field-of-pairs {
+    position: relative;
+    height: 17rem;
+    margin-top: 1rem;
+    overflow: hidden;
+  }
+
+  .field-of-pairs::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    height: 100%;
+    border-left: 1px solid var(--dim);
+  }
+
+  .chance {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 0.5rem);
+    font-size: 0.9375rem;
+    color: var(--dim);
+  }
+
+  .field-of-pairs i {
+    position: absolute;
+    top: 50%;
+    width: 15px;
+    height: 15px;
+    margin: -7.5px;
+    border-radius: 50%;
+    background: var(--bone);
+    transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .field-of-pairs i span {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.25rem);
+    translate: -50% 0;
+    padding: 0 0.3em;
+    font-style: normal;
+    white-space: nowrap;
+    background: rgb(11 12 14 / 0.85);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Nothing is ever further right than the strongest pair. */
+  .field-of-pairs .top:not(.left) span {
+    left: calc(100% + 0.3rem);
+    bottom: 50%;
+    translate: 0 50%;
+  }
+
+  .field-of-pairs .left span {
+    left: auto;
+    right: -0.3rem;
+    translate: 0 0;
+  }
+
+  .field-of-pairs .top.left span {
+    bottom: calc(100% + 0.25rem + var(--clear));
+  }
+
+  .field-of-pairs .right span {
+    left: -0.3rem;
+    translate: 0 0;
+  }
+
+  .field-of-pairs i:hover {
+    z-index: 2;
+  }
+
+  .field-of-pairs i:hover span,
+  .field-of-pairs .top span {
+    opacity: 1;
+  }
+
+  .field-of-pairs .top {
+    z-index: 1;
+    background: var(--fit);
+  }
+
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0.4rem 0 1.5rem;
+    font-size: 0.9375rem;
+    color: var(--dim);
+  }
+</style>

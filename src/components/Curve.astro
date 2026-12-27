@@ -1,0 +1,31 @@
+---
+/** A fitted curve drawn at build time, for pages that don't need the live one. */
+import { fit, type Observation } from '../lib/gp';
+import { trace } from '../lib/trace';
+
+interface Props {
+  observations: (Observation & { failure?: boolean; here?: boolean })[];
+  from: number;
+  to: number;
+  top?: number;
+  bottom?: number;
+}
+const { observations, from, to, top = 1.06, bottom = -0.06 } = Astro.props;
+const grid = Array.from({ length: 220 }, (_, i) => from + ((to - from) * i) / 219);
+const { mean, sd } = fit(observations, grid);
+const px = (x: number) => ((x - from) / (to - from)) * 1000;
+const py = (y: number) => ((top - y) / (top - bottom)) * 1000;
+const { line, band } = trace(grid, mean, sd, px, py);
+---
+
+<div class="curve" aria-hidden="true">
+  <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <path class="curve-band" d={band}></path>
+    <path class="curve-line" d={line} vector-effect="non-scaling-stroke"></path>
+  </svg>
+  {
+    observations.map(({ x, y, failure, here }) => (
+      <i class:list={{ failure, here }} style={`left:${px(x) / 10}%;top:${py(y) / 10}%`} />
+    ))
+  }
+</div>

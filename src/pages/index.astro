@@ -1,0 +1,157 @@
+---
+import { getCollection, render } from 'astro:content';
+import Page from '../layouts/Page.astro';
+import { X0, X1, Y_BOTTOM, Y_TOP } from '../lib/domain';
+import { fit, toYear } from '../lib/gp';
+import { STORIES } from '../lib/stories';
+import { trace } from '../lib/trace';
+
+const sorted = (await getCollection('entries')).sort(
+  (a, b) => a.data.date.getTime() - b.data.date.getTime(),
+);
+const entries = await Promise.all(
+  sorted.map(async (entry) => ({
+    id: entry.id,
+    ...entry.data,
+    x: toYear(entry.data.date),
+    Content: (await render(entry)).Content,
+  })),
+);
+
+const today = toYear(new Date());
+const years = Array.from({ length: Math.floor(X1) - Math.ceil(X0) + 1 }, (_, i) => Math.ceil(X0) + i);
+/** Between the degree and the MSc. */
+const GAP = { from: toYear(new Date('2025-08-22')), to: toYear(new Date('2026-10-01')) };
+const across = (x: number) => `${(((x - X0) / (X1 - X0)) * 100).toFixed(2)}%`;
+const height = (y: number) => `${(((Y_TOP - y) / (Y_TOP - Y_BOTTOM)) * 100).toFixed(2)}%`;
+const description =
+  'Ronit Mehta, data scientist and MSc student at TU Ilmenau. Click through the static and a model learns the story so far.';
+
+/** Without JavaScript nothing can be learned step by step, so the page shows the finished fit. */
+const grid = Array.from({ length: 220 }, (_, i) => X0 + ((X1 - X0) * i) / 219);
+const known = fit(entries.map((e) => ({ x: e.x, y: e.confidence })), grid);
+const still = trace(
+  grid,
+  known.mean,
+  known.sd,
+  (x) => ((x - X0) / (X1 - X0)) * 1000,
+  (y) => ((Y_TOP - y) / (Y_TOP - Y_BOTTOM)) * 1000,
+);
+---
+
+<Page title="Ronit Mehta, data scientist" description={description}>
+    <main>
+      <section id="plot" class="plot" aria-label="Moments since 2021, by date and confidence">
+        <canvas id="field" aria-hidden="true"></canvas>
+        <svg id="still" class="still" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          <path class="still-band" d={still.band}></path>
+          <path class="still-line" d={still.line} vector-effect="non-scaling-stroke"></path>
+        </svg>
+
+        <a id="home" class="home" href="#start">Ronit Mehta</a>
+
+        <div class="axis" aria-hidden="true">
+          <p class="y-name">Confidence (self-reported, uncalibrated)</p>
+          {[1, 0.5, 0].map((y) => <span class="y-tick" style={`top:${height(y)}`}>{y}</span>)}
+          {years.map((year) => <span class="year" data-at={year} style={`--x:${across(year)}`}>{year}</span>)}
+          <span class="today" data-at={today} style={`--x:${across(today)}`}><b>today</b></span>
+          <span class="gap" data-at={GAP.from} data-to={GAP.to}>a year off: mostly missing data, not imputed</span>
+        </div>
+
+        <ol class="specks">
+          {
+            entries.map((entry) => (
+              <li
+                class="known"
+                data-x={entry.x}
+                data-y={entry.confidence}
+                data-kind={entry.kind}
+                style={`--x:${across(entry.x)};--y:${height(entry.confidence)}`}
+              >
+                <i aria-hidden="true" />
+                <a href={`#${entry.id}`}>
+                  <span>{entry.label}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ol>
+
+        <nav id="contact" class="contact" data-at={today + 0.55} style={`--x:${across(today + 0.55)}`} aria-label="Contact">
+          <a href="mailto:ronit.here19@gmail.com">email</a>
+          <a href="https://github.com/BrokenBad1915">github</a>
+          <a href="https://www.linkedin.com/in/ronitmehta03">linkedin</a>
+        </nav>
+
+        <div id="crosshair" class="crosshair" aria-hidden="true" hidden><output></output></div>
+      </section>
+
+      <section class="lower">
+        <div class="reader" aria-live="polite">
+          <article id="start">
+            <h1>Ronit Mehta</h1>
+            <div class="body">
+              <p>
+                Data scientist, MSc student at TU Ilmenau, and repeat beginner. My hobby is wandering
+                into fields I know nothing about.
+              </p>
+              <p>
+                The static is a model that knows nothing about me yet. Each bright speck is something
+                I did. Click one and the model learns it.
+              </p>
+            </div>
+          </article>
+
+          {
+            entries.map(({ id, title, period, kind, story, Content }) => (
+              <article id={id} data-kind={kind}>
+                <h2>{title}</h2>
+                <div class="body">
+                  <p class="period">
+                    {period}
+                    {kind === 'failure' && <strong>, a failure</strong>}
+                  </p>
+                  <Content />
+                  {story && (
+                    <p>
+                      <a class="try" href={`/work/${story}/`}>
+                        {STORIES[story]}
+                      </a>
+                    </p>
+                  )}
+                  <p class="surprise" />
+                </div>
+              </article>
+            ))
+          }
+
+          <article id="ahead">
+            <h2>Nobody has data here</h2>
+            <div class="body">
+              <p>
+                With no observations past today, the model can only get less sure. Cybersecurity and
+                electronics are somewhere in this cone. I haven’t started either, and the
+                <a href="/learning/">learning log</a> will show it when I do.
+              </p>
+              <p>
+                If you’d like to be the next data point, <a href="mailto:ronit.here19@gmail.com"
+                  >write to me</a
+                >.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <aside class="meter" aria-label="What the model knows">
+          <p class="meter-name">Average uncertainty, 2021 to today</p>
+          <p id="uncertainty" class="meter-value">±0.26</p>
+          <p id="verdict" class="meter-name"></p>
+          <button id="everything" type="button">Fit everything</button>
+          <p class="meter-name plain-link"><a href="/plain/">Read it as plain text</a></p>
+        </aside>
+      </section>
+    </main>
+    <script>
+      import '../scripts/main';
+    </script>
+</Page>

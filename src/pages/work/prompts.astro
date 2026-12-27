@@ -1,0 +1,186 @@
+---
+import Story from '../../layouts/Story.astro';
+import { examplesNeeded } from '../../lib/margin';
+
+const prompts = [
+  { name: 'Just the instruction', score: 0.61 },
+  { name: 'Reason step by step first', score: 0.64 },
+  { name: 'With worked examples', score: 0.63 },
+];
+const LOW = 0.45;
+const HIGH = 0.8;
+const at = (score: number) => `${((score - LOW) / (HIGH - LOW)) * 100}%`;
+const enough = Math.round(examplesNeeded(0.64, 0.61) / 100) * 100;
+const ticks = [0.5, 0.6, 0.7, 0.8];
+---
+
+<Story
+  slug="prompts"
+  description="Three prompts, 200 reviews and no winner. Change the number of reviews and see when the gap would mean something."
+>
+  <p class="lede">
+    Three prompts asked DeepSeek V3.2 to guess the star rating of the same 200 Yelp reviews. One of
+    them came out on top. Should you believe it?
+  </p>
+
+  <section class="lab" id="lab" aria-label="Accuracy of three prompts, with margins">
+    <p id="finding" class="finding" aria-live="polite"></p>
+    <div class="rows" data-low={LOW} data-high={HIGH}>
+      {
+        prompts.map(({ name, score }) => (
+          <div class="row" data-score={score}>
+            <p>
+              {name} <span class="number">{Math.round(score * 100)}%</span>
+            </p>
+            <div class="track" aria-hidden="true">
+              <i class="range" />
+              <i class="dot" style={`left:${at(score)}`} />
+            </div>
+          </div>
+        ))
+      }
+      <div class="row axis-row" aria-hidden="true">
+        <p>Share of ratings guessed exactly</p>
+        <div class="track">
+          {ticks.map((t) => <span class="number" style={`left:${at(t)}`}>{t * 100}%</span>)}
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <label class="field wide">
+        Number of reviews: <output id="shown" class="number"></output>
+        <input id="reviews" type="range" min="0" max="100" step="1" value="30" />
+      </label>
+      <button id="reset" class="quiet" type="button">Back to the 200 we ran</button>
+    </div>
+  </section>
+
+  <h2>What we’d do next time</h2>
+  <p>
+    The bars are 95% margins: how far each score could move with a different handful of reviews. At
+    200 reviews they cover far more than the gap between prompts. It would take about {
+      enough.toLocaleString('en-GB')
+    } reviews for a gap this small to stand clear of luck.
+  </p>
+  <p>
+    All three prompts saw the same reviews, so a paired test would need fewer. It compares the prompts
+    review by review, which the three totals can’t do.
+  </p>
+  <p>
+    One thing did work every time: all three prompts returned valid JSON for all 200 reviews.
+  </p>
+</Story>
+
+<script>
+  import { gapMargin, margin } from '../../lib/margin';
+
+  const need = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
+  const slider = need<HTMLInputElement>('#reviews');
+  const shown = need<HTMLOutputElement>('#shown');
+  const finding = need<HTMLElement>('#finding');
+  const rows = need<HTMLElement>('.rows');
+  const low = Number(rows.dataset.low);
+  const span = Number(rows.dataset.high) - low;
+
+  /** 50 to 5,000 on a log scale. The starting position is exactly the 200 that were run. */
+  const reviews = () => {
+    const n = 50 * 100 ** (Number(slider.value) / 100);
+    return slider.value === '30' ? 200 : Math.round(n / 10) * 10;
+  };
+
+  function draw(): void {
+    const n = reviews();
+    const count = n.toLocaleString('en-GB');
+    shown.textContent = n === 200 ? '200, what we ran' : `${count}, if the scores stayed the same`;
+    slider.setAttribute('aria-valuetext', `${count} reviews`);
+    for (const row of rows.querySelectorAll<HTMLElement>('[data-score]')) {
+      const score = Number(row.dataset.score);
+      const m = margin(score, n);
+      const bar = row.querySelector<HTMLElement>('.range')!;
+      bar.style.left = `${((score - m - low) / span) * 100}%`;
+      bar.style.width = `${((2 * m) / span) * 100}%`;
+    }
+    const luck = gapMargin(0.64, 0.61, n);
+    const points = (luck * 100).toFixed(luck < 0.0995 ? 1 : 0);
+    finding.textContent =
+      luck > 0.03
+        ? `Best and worst are 3 points apart. With ${count} reviews, luck alone can open a gap of ${points}. No winner.`
+        : `With ${count} reviews, luck rarely opens a gap of more than ${points} points. Now 3 points would mean something.`;
+  }
+
+  slider.addEventListener('input', draw);
+  need('#reset').addEventListener('click', () => {
+    slider.value = '30';
+    draw();
+  });
+  draw();
+</script>
+
+<style>
+  .rows {
+    margin: 1.75rem 0 1.5rem;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0 1.5rem;
+    min-height: 3.4rem;
+  }
+
+  .track {
+    position: relative;
+    align-self: stretch;
+    border-left: 1px solid var(--line);
+  }
+
+  .track i {
+    position: absolute;
+    top: 50%;
+  }
+
+  .range {
+    height: 0.85rem;
+    translate: 0 -50%;
+    background: rgb(218 212 199 / 0.22);
+    border-radius: 4px;
+  }
+
+  .dot {
+    width: 12px;
+    height: 12px;
+    margin: -6px;
+    border-radius: 50%;
+    background: var(--fit);
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  .axis-row {
+    min-height: 2rem;
+    font-size: 0.9375rem;
+    color: var(--dim);
+  }
+
+  .axis-row .track {
+    border: 0;
+  }
+
+  .axis-row .number {
+    position: absolute;
+    translate: -50% 0;
+  }
+
+  .wide {
+    flex: 1 1 20rem;
+    max-width: 34rem;
+  }
+
+  @media (max-width: 700px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1.75rem;
+      margin-top: 0.8rem;
+    }
+  }
+</style>

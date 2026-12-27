@@ -1,0 +1,237 @@
+---
+import training from '../../data/training.json';
+import Story from '../../layouts/Story.astro';
+
+const W = 900;
+const H = 380;
+const TOP = 0.42;
+const px = (epoch: number) => ((epoch - 1) / 49) * W;
+const py = (score: number) => H - (score / TOP) * H;
+const runs = [
+  { id: 'small', name: 'YOLOv8n, 6 MB', scores: training.small },
+  { id: 'large', name: 'YOLOv8l, 250 MB', scores: training.large },
+].map((run) => {
+  const best = Math.max(...run.scores);
+  return {
+    ...run,
+    best,
+    peak: run.scores.indexOf(best) + 1,
+    path: `M${run.scores.map((s, i) => `${px(i + 1).toFixed(1)} ${py(s).toFixed(1)}`).join('L')}`,
+  };
+});
+const percentX = (epoch: number) => `${(px(epoch) / W) * 100}%`;
+const percentY = (score: number) => `${(py(score) / H) * 100}%`;
+---
+
+<Story
+  slug="bigger"
+  description="A 250 MB detector against a 6 MB one, epoch by epoch, and why the comparison still isn't fair."
+>
+  <p class="lede">
+    The small hurricane model wasn’t good enough, so we trained one 42 times its size. It never caught
+    up. Follow the two runs with your pointer, or drag the slider.
+  </p>
+
+  <section class="lab" aria-label="Two training runs compared">
+    <p id="finding" class="finding" aria-live="polite"></p>
+    <div class="chart" id="chart">
+      {[0, 0.1, 0.2, 0.3, 0.4].map((t) => <span class="level number" style={`top:${percentY(t)}`}><b>{t}</b></span>)}
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+        {runs.map((r) => <path class={r.id} d={r.path} vector-effect="non-scaling-stroke" />)}
+      </svg>
+      {
+        runs.map((r) => (
+          <i class:list={['peak', r.id]} style={`left:${percentX(r.peak)};top:${percentY(r.best)}`} />
+        ))
+      }
+      <p class="name small-name">{runs[0]!.name}</p>
+      <p class="name large-name">{runs[1]!.name}</p>
+      <i id="cursor" class="cursor"></i>
+    </div>
+    <label class="field">
+      Epoch <output id="shown" class="number"></output> of 50
+      <input id="epoch" type="range" min="1" max="50" value="35" />
+    </label>
+    <details>
+      <summary>Every epoch as a table</summary>
+      <div class="scroller">
+        <table>
+          <caption>mAP50 on each run’s own checking tiles</caption>
+          <thead><tr><th scope="col">Epoch</th>{runs.map((r) => <th scope="col">{r.name}</th>)}</tr></thead>
+          <tbody>
+            {
+              training.small.map((score, i) => (
+                <tr>
+                  <th scope="row">{i + 1}</th>
+                  <td class="number">{score.toFixed(3)}</td>
+                  <td class="number">{training.large[i]?.toFixed(3) ?? 'not logged'}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <h2>Why this isn’t a fair fight</h2>
+  <ul>
+    <li>The big run’s log stops at epoch 36 of 50.</li>
+    <li>
+      The tiles were split again between the runs, so each model was checked on different ones. Only
+      10 tiles were kept from both.
+    </li>
+    <li>
+      On those 10 the small model still leads, 0.54 to 0.45. But that is 110 buildings, far too few
+      to settle it.
+    </li>
+  </ul>
+  <h2>What a bigger model can’t fix</h2>
+  <p>
+    Both models learned from a little over 200 tiles. A bigger model has more to learn with, not more
+    to learn from. Labelling more damaged buildings would have been duller, and probably better.
+  </p>
+</Story>
+
+<script>
+  import training from '../../data/training.json';
+
+  const need = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
+  const slider = need<HTMLInputElement>('#epoch');
+  const chart = need<HTMLElement>('#chart');
+  const small = training.small;
+  const large: (number | undefined)[] = training.large;
+
+  function draw(): void {
+    const epoch = Number(slider.value);
+    const a = small[epoch - 1]!;
+    const b = large[epoch - 1];
+    need('#shown').textContent = String(epoch);
+    need<HTMLElement>('#cursor').style.left = `${((epoch - 1) / 49) * 100}%`;
+    need('#finding').textContent =
+      b === undefined
+        ? `At epoch ${epoch} the small model scored ${a.toFixed(3)}. Nothing was logged for the big one.`
+        : `At epoch ${epoch} the small model scored ${a.toFixed(3)} and the big one ${b.toFixed(3)}.`;
+  }
+
+  slider.addEventListener('input', draw);
+  chart.addEventListener('pointermove', (event) => {
+    const box = chart.getBoundingClientRect();
+    const share = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1);
+    slider.value = String(1 + Math.round(share * 49));
+    draw();
+  });
+  draw();
+</script>
+
+<style>
+  .chart {
+    position: relative;
+    height: clamp(15rem, 42vh, 24rem);
+    margin: 1.5rem 0 1.5rem 2.5rem;
+    cursor: crosshair;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  path {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+
+  path.small {
+    stroke: var(--fit);
+  }
+
+  path.large {
+    stroke: var(--bone);
+  }
+
+  .level {
+    position: absolute;
+    left: 0;
+    right: 0;
+    color: var(--dim);
+    border-top: 1px solid var(--line);
+  }
+
+  .level b {
+    position: absolute;
+    right: calc(100% + 0.6rem);
+    top: 0;
+    translate: 0 -50%;
+    font-weight: 400;
+  }
+
+  .field {
+    margin-left: 2.5rem;
+  }
+
+  .peak {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    border-radius: 50%;
+    background: var(--fit);
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  .peak.large {
+    background: var(--bone);
+  }
+
+  .name {
+    position: absolute;
+    padding: 0 0.3em;
+    background: rgb(11 12 14 / 0.8);
+  }
+
+  .small-name {
+    top: 22%;
+    left: 26%;
+    translate: -50% -100%;
+  }
+
+  .large-name {
+    top: 66%;
+    left: 30%;
+  }
+
+  .cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid rgb(218 212 199 / 0.4);
+  }
+
+  details {
+    margin-top: 1rem;
+  }
+
+  summary {
+    cursor: pointer;
+    color: var(--dim);
+  }
+
+  details .scroller {
+    max-height: 20rem;
+    margin-top: 1rem;
+    overflow-y: auto;
+  }
+
+  li + li {
+    margin-top: 0.5em;
+  }
+
+  ul {
+    padding-left: 1.1em;
+  }
+</style>

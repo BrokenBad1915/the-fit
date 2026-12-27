@@ -1,0 +1,305 @@
+---
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import tiles from '../../data/tiles.json';
+import Story from '../../layouts/Story.astro';
+import { KINDS } from '../../lib/boxes';
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../../assets/tiles/*.jpg', { eager: true });
+const pictures = await Promise.all(
+  tiles.map(async ({ id }) => {
+    const full = files[`../../assets/tiles/${id}.jpg`]!.default;
+    const small = await getImage({ src: full, width: 144, format: 'webp' });
+    return { id, full: full.src, small: small.src };
+  }),
+);
+const NOTES: Record<string, string> = {
+  '9425': 'Mixed streets',
+  '9202': 'Homes in the trees',
+  '9190': 'Rows of homes',
+  '205': 'Along a main road',
+  '9103': 'Half in shadow',
+  '9182': 'Under cloud',
+};
+/** All 53 tiles kept out of training, at 0.25 confidence. */
+const results = [
+  ['undamaged home', 653, 575, 504, 0.76],
+  ['damaged home', 137, 18, 20, 0.28],
+  ['undamaged commercial', 38, 11, 16, 0.33],
+  ['damaged commercial', 6, 0, 0, 0.18],
+] as const;
+---
+
+<Story
+  slug="hurricane"
+  description="A damage detector trained on satellite tiles of San Juan after Hurricane Maria, running live in your browser."
+>
+  <p class="lede">
+    We labelled 3,663 buildings in San Juan by hand and trained a small model to find the damaged
+    ones. Let it look at a tile it was never trained on.
+  </p>
+
+  <section class="lab" id="lab" data-model="/model/damage.onnx" aria-label="Damage detector">
+    <div class="scene">
+      <div class="view">
+        <img id="tile" src={pictures[0]!.full} width="512" height="512" alt="Satellite view of a neighbourhood after the hurricane" />
+        <svg id="boxes" viewBox="0 0 512 512" aria-hidden="true"></svg>
+      </div>
+
+      <div class="side">
+        <fieldset class="tiles">
+          <legend>Tile</legend>
+          <div>
+            {
+              pictures.map(({ id, full, small }, i) => (
+                <label>
+                  <input type="radio" name="tile" value={id} data-src={full} checked={i === 0} />
+                  <img src={small} width="72" height="72" alt="" />
+                  <span>{NOTES[id]}</span>
+                </label>
+              ))
+            }
+          </div>
+        </fieldset>
+
+        <div aria-live="polite">
+          <p id="finding" class="finding">
+            Before you run it, count the damaged homes yourself. It’s harder than it sounds.
+          </p>
+          <ul id="counts" class="counts" hidden>
+            <li class="found"><b data-count="found"></b> found</li>
+            <li class="missed"><b data-count="missed"></b> missed</li>
+            <li class="wrong"><b data-count="wrong"></b> false alarms</li>
+          </ul>
+        </div>
+
+        <button id="run" type="button">Run the model</button>
+        <p id="status" class="small" role="status">
+          About 10 MB, downloaded once. It runs on your device, and nothing you do here is sent anywhere.
+        </p>
+
+        <div class="after">
+          <fieldset>
+            <legend>Look for</legend>
+            <div class="choices">
+              {
+                [1, 0, 3, 2].map((kind) => (
+                  <label>
+                    <input type="radio" name="kind" value={kind} checked={kind === 1} />
+                    {KINDS[kind]}
+                  </label>
+                ))
+              }
+            </div>
+          </fieldset>
+          <label class="field">
+            Ignore guesses below <output id="least-shown" class="number">0.25</output> confidence
+            <input id="least" type="range" min="0.05" max="0.9" step="0.01" value="0.25" />
+          </label>
+          <label class="tick"><input id="people" type="checkbox" checked /> Show what it missed</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2>What it’s good at isn’t what we wanted</h2>
+  <p>
+    Drag the confidence down and it finds more damaged homes, along with more false alarms. No
+    setting fixes it. Across all 53 tiles we kept back, it found 18 of 137 damaged homes.
+  </p>
+  <p>
+    It isn’t blind to the others. It drew a box around most of them and called them undamaged. From
+    above, a torn roof and a dark one look much the same, and it had seen five times as many homes in
+    good shape.
+  </p>
+  <div class="scroller">
+    <table>
+      <caption>All 53 held-back tiles, ignoring guesses below 0.25 confidence</caption>
+      <thead>
+        <tr><th scope="col">Building</th><th scope="col">Labelled</th><th scope="col">Found</th><th scope="col">False alarms</th><th scope="col">mAP50</th></tr>
+      </thead>
+      <tbody>
+        {
+          results.map(([name, drawn, found, wrong, map]) => (
+            <tr>
+              <th scope="row">{name}</th>
+              <td class="number">{drawn}</td>
+              <td class="number">{found}</td>
+              <td class="number">{wrong}</td>
+              <td class="number">{map.toFixed(2)}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2>The good score had the wrong name on it</h2>
+  <p>
+    The training run reported 0.76 on damaged homes. Building this page turned up the reason: the
+    class names were attached to the wrong numbers, and 0.76 belongs to the undamaged ones. The
+    building counts in the training labels only match the hand-drawn originals once the names are
+    swapped back.
+  </p>
+  <p>Every name on this page is the corrected one. The model itself hasn’t been touched.</p>
+
+  <h2>How it was made</h2>
+  <p>
+    The source is one satellite image of 74,602 by 38,259 pixels, cut into 10,730 tiles. We labelled
+    267 of them, trained YOLOv8n on 214 and kept 53 back. Training took half an hour on
+    an ordinary processor, with no graphics card. That is also why it can run here.
+  </p>
+  <p>My teammates and I worked on every step together, supervised by Prof. JayKrishna Joshi.</p>
+  <p class="small">
+    Imagery: <a href="https://registry.opendata.aws/maxar-open-data/">Maxar Open Data Program</a>,
+    <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>, cut into tiles, with boxes drawn on top.
+    Model: <a href="https://github.com/ultralytics/ultralytics">Ultralytics YOLOv8</a>, AGPL-3.0, run with
+    <a href="https://onnxruntime.ai">ONNX Runtime Web</a>.
+    <a href="https://github.com/BrokenBad1915/the-fit">Source code for this site</a>.
+  </p>
+</Story>
+
+<script>
+  import '../../scripts/hurricane';
+</script>
+
+<style is:global>
+  .scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 2rem clamp(1.5rem, 4vw, 3.5rem);
+    align-items: start;
+  }
+
+  .view {
+    position: relative;
+    aspect-ratio: 1;
+    max-height: 82svh;
+  }
+
+  .view > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .view rect {
+    fill: transparent;
+    stroke-width: 2.5;
+  }
+
+  .view .halo {
+    stroke: rgb(11 12 14 / 0.75);
+    stroke-width: 6;
+  }
+
+  .view .found rect:last-child {
+    stroke: #ffb03a;
+  }
+
+  .view .wrong rect:last-child {
+    stroke: #ffb03a;
+    stroke-dasharray: 5 5;
+  }
+
+  .view .missed rect:last-child {
+    stroke: #ff5a5a;
+  }
+
+  .tiles > div {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+  }
+
+  .tiles label {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    color: var(--dim);
+    cursor: pointer;
+  }
+
+  .tiles input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .tiles img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 0.3rem;
+    opacity: 0.6;
+  }
+
+  .tiles input:checked ~ * {
+    opacity: 1;
+    color: var(--bone);
+  }
+
+  .tiles input:checked + img {
+    outline: 2px solid var(--bone);
+    outline-offset: 2px;
+  }
+
+  .tiles input:focus-visible + img {
+    outline: 3px solid var(--fit);
+    outline-offset: 2px;
+  }
+
+  .side > * + * {
+    margin-top: 1.1rem;
+  }
+
+  .counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.4rem;
+    margin-top: 0.6rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .counts[hidden] {
+    display: none;
+  }
+
+  .counts li::before {
+    content: '';
+    display: inline-block;
+    width: 0.85em;
+    height: 0.85em;
+    margin-right: 0.45em;
+    vertical-align: -0.06em;
+    border: 2px solid #ffb03a;
+  }
+
+  .counts .wrong::before {
+    border-style: dashed;
+  }
+
+  .counts .missed::before {
+    border-color: #ff5a5a;
+  }
+
+  .after {
+    display: none;
+  }
+
+  .answered .after {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  @media (max-width: 860px) {
+    .scene {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tiles > div {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

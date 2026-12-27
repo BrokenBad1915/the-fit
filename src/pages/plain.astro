@@ -1,0 +1,94 @@
+---
+import '../styles/story.css';
+import { getCollection, render } from 'astro:content';
+import Page from '../layouts/Page.astro';
+import { STORIES } from '../lib/stories';
+
+const sorted = (await getCollection('entries')).sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+const entries = await Promise.all(
+  sorted.map(async (e) => ({ id: e.id, ...e.data, Content: (await render(e)).Content })),
+);
+const groups = [
+  { title: 'Work', kind: 'work' },
+  { title: 'Projects', kind: 'project' },
+  { title: 'Failures', kind: 'failure' },
+  { title: 'Studies', kind: 'study' },
+] as const;
+---
+
+<Page
+  title="Ronit Mehta, data scientist, in plain text"
+  description="Ronit Mehta's work, projects, failures and studies on one plain page."
+>
+  <main class="story plain">
+    <h1>Ronit Mehta</h1>
+    <p class="lede">
+      Data scientist, MSc student at TU Ilmenau, and repeat beginner. This is everything on the site
+      as plain text. <a href="/">The other version moves</a>.
+    </p>
+    <p>
+      <a href="mailto:ronit.here19@gmail.com">ronit.here19@gmail.com</a><br />
+      <a href="https://github.com/BrokenBad1915">github.com/BrokenBad1915</a><br />
+      <a href="https://www.linkedin.com/in/ronitmehta03">linkedin.com/in/ronitmehta03</a>
+    </p>
+    {
+      groups.map(({ title, kind }) => (
+        <section>
+          <h2>{title}</h2>
+          {entries
+            .filter((e) => e.kind === kind)
+            .map((e) => (
+              <div class="prose">
+                <h3>{e.kind === 'work' ? e.label : e.title}</h3>
+                <p class="period">{e.period}</p>
+                <e.Content />
+                {e.story && (
+                  <p>
+                    <a href={`/work/${e.story}/`}>{STORIES[e.story]}</a>
+                  </p>
+                )}
+              </div>
+            ))}
+        </section>
+      ))
+    }
+    <h2>Next</h2>
+    <p>
+      Cybersecurity and electronics, neither started. The <a href="/learning/">learning log</a> will
+      show how that goes.
+    </p>
+  </main>
+</Page>
+
+<style is:global>
+  .plain h3 {
+    font-size: 1.25rem;
+    font-weight: 640;
+  }
+
+  .plain .prose {
+    margin-top: 1.5rem;
+    break-inside: avoid;
+  }
+
+  .plain .prose > .period {
+    margin-top: 0;
+  }
+
+  @media print {
+    :root {
+      --ink: #fff;
+      --bone: #000;
+      --dim: #444;
+      color-scheme: light;
+    }
+
+    html {
+      font-size: 10.5pt;
+    }
+
+    .plain h2 {
+      margin-top: 1.5rem;
+    }
+  }
+</style>
