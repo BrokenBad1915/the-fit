@@ -1,6 +1,6 @@
 # The Fit
 
-Ronit Mehta's portfolio. The page opens as static. Each internship, project and failure is one observation, and clicking
+Ronit Mehta's portfolio, live at https://ronit-mehta.vercel.app. The page opens as static. Each internship, project and failure is one observation, and clicking
 it adds that observation to a Gaussian process, so the static settles into a curve. Past today there is no data, so the
 curve opens into a forecast.
 
