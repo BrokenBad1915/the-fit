@@ -2,6 +2,7 @@
 import '@fontsource-variable/piazzolla/wght.css';
 import '@fontsource-variable/martian-mono/wght.css';
 import '../styles/global.css';
+import Analytics from '@vercel/analytics/astro';
 
 interface Props {
   title: string;
@@ -37,5 +38,7 @@ const preview = new URL('/preview.jpg', Astro.site);
   </head>
   <body>
     <slot />
+    {/* Counts page visits on the live site only. In the head it would end the head early. */}
+    {import.meta.env.PROD && <Analytics />}
   </body>
 </html>
