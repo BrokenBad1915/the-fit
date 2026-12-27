@@ -15,6 +15,8 @@ export type Reply =
   | { type: 'error'; tile: string; message: string };
 
 const SIZE = 512;
+/** Size once unpacked. The server compresses the download, so its own figure would mislead. */
+const MODEL_BYTES = 6_105_208;
 /** Keep faint guesses too, so the confidence slider has something to reveal. */
 const FAINTEST = 0.05;
 
@@ -24,7 +26,6 @@ let session: Promise<ort.InferenceSession> | null = null;
 async function download(url: string): Promise<Uint8Array> {
   const response = await fetch(url);
   if (!response.ok || !response.body) throw new Error(`Model download failed (${response.status})`);
-  const total = Number(response.headers.get('content-length')) || 6105208;
   const parts: Uint8Array[] = [];
   let received = 0;
   const reader = response.body.getReader();
@@ -33,7 +34,7 @@ async function download(url: string): Promise<Uint8Array> {
     if (done) break;
     parts.push(value);
     received += value.length;
-    reply({ type: 'progress', share: Math.min(1, received / total) });
+    reply({ type: 'progress', share: Math.min(1, received / MODEL_BYTES) });
   }
   const bytes = new Uint8Array(received);
   let at = 0;

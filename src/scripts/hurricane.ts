@@ -23,6 +23,8 @@ const truth = new Map(tiles.map((t) => [t.id, unpack(t.truth)]));
 const guesses = new Map<string, Box[]>();
 let tile = tiles[0]!.id;
 let asked = false;
+let broken = false;
+const pending = new Set<string>();
 let worker: Worker | null = null;
 
 const chosen = (name: string) => need<HTMLInputElement>(`input[name="${name}"]:checked`).value;
@@ -40,6 +42,8 @@ function draw(): void {
   lab.classList.toggle('answered', Boolean(boxes));
   if (!boxes) {
     drawing.innerHTML = '';
+    counts.hidden = true;
+    if (asked) finding.textContent = 'Looking for damage…';
     return;
   }
   const kind = Number(chosen('kind'));
@@ -66,63 +70,65 @@ function draw(): void {
   counts.hidden = false;
 }
 
-function pixels(): Uint8ClampedArray {
+/** Reads its own copy of the picture, so switching tiles can't interrupt it. */
+async function pixels(id: string): Promise<Uint8ClampedArray> {
+  const image = new Image();
+  image.src = need<HTMLInputElement>(`input[name="tile"][value="${id}"]`).dataset.src!;
+  await image.decode();
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(picture, 0, 0, 512, 512);
+  context.drawImage(image, 0, 0, 512, 512);
   return context.getImageData(0, 0, 512, 512).data;
 }
 
-function useSaved(id: string): void {
-  guesses.set(id, unpack(tiles.find((t) => t.id === id)!.saved));
+/** The model can't run here. Stop trying, so nobody downloads it again for every tile. */
+function giveUp(reason: unknown): void {
+  console.warn('Using saved predictions:', reason);
+  broken = true;
+  for (const { id, saved } of tiles) if (!guesses.has(id)) guesses.set(id, unpack(saved));
   status.textContent = 'The model couldn’t run in this browser, so these are its saved answers from an earlier run.';
-  finish(id);
+  finish();
 }
 
-function finish(id: string): void {
+function finish(): void {
+  if (!guesses.has(tile)) return;
   run.hidden = true;
-  if (id === tile) draw();
+  draw();
 }
 
 function hear({ data }: MessageEvent<Reply>): void {
+  if (broken) return;
   if (data.type === 'progress') {
     status.textContent =
       data.share < 1 ? `Downloading the model, ${Math.round(data.share * 100)}%` : 'Starting the model…';
   } else if (data.type === 'boxes') {
     guesses.set(data.tile, data.boxes);
     status.textContent = `Your device took ${(data.milliseconds / 1000).toFixed(2)} seconds.`;
-    finish(data.tile);
+    finish();
   } else {
-    console.warn('Using saved predictions:', data.message);
-    useSaved(data.tile);
+    giveUp(data.message);
   }
 }
 
 async function ask(): Promise<void> {
   asked = true;
   const id = tile;
-  if (guesses.has(id)) {
-    draw();
-    return;
-  }
+  draw();
+  if (guesses.has(id) || pending.has(id)) return;
+  pending.add(id);
   run.disabled = true;
   try {
-    await picture.decode();
-    if (id !== tile) return;
     if (!worker) {
       worker = new Worker(new URL('../workers/detect.ts', import.meta.url), { type: 'module' });
       worker.addEventListener('message', hear);
-      worker.addEventListener('error', () => useSaved(tile));
+      worker.addEventListener('error', (event) => giveUp(event.message));
       status.textContent = 'Downloading the model…';
-    } else {
-      status.textContent = 'Looking…';
     }
-    const request: Request = { tile: id, model: lab.dataset.model!, pixels: pixels() };
+    const request: Request = { tile: id, model: lab.dataset.model!, pixels: await pixels(id) };
     worker.postMessage(request, [request.pixels.buffer]);
   } catch (error) {
-    console.warn('Using saved predictions:', error);
-    useSaved(id);
+    giveUp(error);
   }
 }
 

@@ -1,6 +1,8 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
+  // Used for link previews. Change it if the address changes.
+  site: 'https://the-fit-xi.vercel.app',
   devToolbar: { enabled: false },
   // The default drops the space between a word and a link on the next line.
   compressHTML: true,
